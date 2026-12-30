@@ -2,3 +2,35 @@
 name = "pulselink_agent"
 version = "0.1.0"
 edition = "2021"
+
+[features]
+default = []
+temperature-nvml = ["dep:nvml-wrapper"]
+temperature-nvidia-smi = []
+temperature-gpu-adl = ["dep:libloading", "dep:libc"]
+temperature-wmi-gpu = ["dep:wmi"]
+temperature-wmi-cpu = ["dep:wmi"]
+temperature-pawnio = []
+temperature-acpi = ["dep:wmi"]
+temperature-all = [
+    "temperature-nvml",
+    "temperature-nvidia-smi",
+    "temperature-gpu-adl",
+    "temperature-wmi-gpu",
+    "temperature-wmi-cpu",
+    "temperature-pawnio",
+    "temperature-acpi",
+]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk", "gpu"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+libc = { version = "0.2", optional = true }
+libloading = { version = "0.8", optional = true }
+nvml-wrapper = { version = "0.13.0", optional = true }
+wmi = { version = "0.18.4", default-features = false, optional = true }
+
+[dev-dependencies]
+serde_json = "1.0"
