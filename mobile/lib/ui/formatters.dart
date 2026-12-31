@@ -27,3 +27,23 @@ String formatDateTime(DateTime? value) {
   return '${local.year}-${two(local.month)}-${two(local.day)} '
       '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
 }
+
+String formatUptime(int seconds) {
+  if (seconds < 0) {
+    return '未获取';
+  }
+  final days = seconds ~/ 86400;
+  final hours = (seconds % 86400) ~/ 3600;
+  final minutes = (seconds % 3600) ~/ 60;
+  final remainingSeconds = seconds % 60;
+  if (days > 0) {
+    return '$days 天 $hours 小时 $minutes 分';
+  }
+  if (hours > 0) {
+    return '$hours 小时 $minutes 分';
+  }
+  if (minutes > 0) {
+    return '$minutes 分 $remainingSeconds 秒';
+  }
+  return '$remainingSeconds 秒';
+}
