@@ -113,3 +113,46 @@ final metricHistoryProvider = Provider.family<List<MetricPoint>, MetricKind>((
 final cpuHistoryProvider = Provider<List<MetricPoint>>((ref) {
   return ref.watch(metricHistoryProvider(MetricKind.cpuUsage));
 });
+
+/// 主 GPU：横屏焦点卡与状态带统一读取第一块 GPU，避免同一份快照重复订阅。
+final primaryGpuProvider = Provider<GpuInfo?>((ref) {
+  return ref.watch(
+    gpusProvider.select((gpus) => gpus.isEmpty ? null : gpus.first),
+  );
+});
+
+/// GPU 使用率的最近 60 秒时间序列，直接读取现有每设备缓存样本。
+final gpuUsageHistoryProvider = Provider<List<MetricPoint>>((ref) {
+  ref.watch(dataRevisionProvider);
+  final deviceId = ref.watch(
+    sessionControllerProvider.select((state) => state.activeDevice?.id),
+  );
+  final samples = ref.watch(snapshotRepositoryProvider).samplesFor(deviceId);
+  return samples
+      .map(
+        (sample) => MetricPoint(
+          timestamp: sample.receivedAt,
+          value: sample.snapshot.gpus.isEmpty
+              ? null
+              : sample.snapshot.gpus.first.usagePercent,
+        ),
+      )
+      .toList(growable: false);
+});
+
+/// 内存已用字节的最近 60 秒时间序列，直接读取现有每设备缓存样本。
+final memoryUsedBytesHistoryProvider = Provider<List<MetricPoint>>((ref) {
+  ref.watch(dataRevisionProvider);
+  final deviceId = ref.watch(
+    sessionControllerProvider.select((state) => state.activeDevice?.id),
+  );
+  final samples = ref.watch(snapshotRepositoryProvider).samplesFor(deviceId);
+  return samples
+      .map(
+        (sample) => MetricPoint(
+          timestamp: sample.receivedAt,
+          value: sample.snapshot.memory.usedBytes.toDouble(),
+        ),
+      )
+      .toList(growable: false);
+});

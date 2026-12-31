@@ -2,12 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/providers.dart';
+import '../ui_spacing.dart';
+import '../widgets/data_landscape_dashboard.dart';
 import 'config_page.dart';
 import 'data_page.dart';
+import 'parameters_page.dart';
 
-/// 应用外壳：底部两个固定 Tab（“数据”“配置”），默认选中“数据”。
-/// 通过 [IndexedStack] 保留两个页面的 State，切换 Tab 不会断开连接、
+/// 应用外壳：底部三个固定 Tab（“数据”“参数”“配置”），默认选中“数据”。
+/// 通过 [IndexedStack] 保留三个页面的 State，切换 Tab 不会断开连接、
 /// 重置定时器或清空表单输入。
+///
+/// 当且仅当选中“数据”Tab 且可用区域为横屏（width > height）时，隐藏 AppBar
+/// 与底部导航，用全屏横屏仪表盘覆盖；页面栈仍保留在 Offstage 中以保留状态。
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
@@ -64,30 +70,63 @@ class _HomePageState extends ConsumerState<HomePage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('PulseLink')),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: <Widget>[
-          DataPage(onGoToConfig: () => _selectTab(1)),
-          const ConfigPage(),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: _selectTab,
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart),
-            label: '数据',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: '配置',
-          ),
-        ],
+    final size = MediaQuery.sizeOf(context);
+    final showDashboard = _selectedIndex == 0 && size.width > size.height;
+    final pageStack = IndexedStack(
+      index: _selectedIndex,
+      children: <Widget>[
+        DataPortraitView(onGoToConfig: () => _selectTab(2)),
+        ParametersPage(onGoToConfig: () => _selectTab(2)),
+        const ConfigPage(),
+      ],
+    );
+
+    return PopScope(
+      canPop: !showDashboard,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && showDashboard) {
+          _selectTab(2);
+        }
+      },
+      child: Scaffold(
+        appBar: showDashboard ? null : AppBar(title: const Text('PulseLink')),
+        body: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: Offstage(offstage: showDashboard, child: pageStack),
+            ),
+            if (showDashboard)
+              Positioned.fill(
+                child: DataLandscapeDashboard(
+                  onGoToConfig: () => _selectTab(2),
+                ),
+              ),
+          ],
+        ),
+        bottomNavigationBar: showDashboard
+            ? null
+            : NavigationBar(
+                height: UiSpacing.navBarHeight,
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: _selectTab,
+                destinations: const <NavigationDestination>[
+                  NavigationDestination(
+                    icon: Icon(Icons.bar_chart_outlined),
+                    selectedIcon: Icon(Icons.bar_chart),
+                    label: '数据',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.tune_outlined),
+                    selectedIcon: Icon(Icons.tune_rounded),
+                    label: '参数',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings),
+                    label: '配置',
+                  ),
+                ],
+              ),
       ),
     );
   }

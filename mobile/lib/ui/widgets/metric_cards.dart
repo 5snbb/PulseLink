@@ -4,271 +4,460 @@ import 'package:material_ui/material_ui.dart';
 import '../../connection/snapshot_models.dart';
 import '../../state/providers.dart';
 import '../formatters.dart';
+import '../ui_spacing.dart';
+import 'metric_components.dart';
 
-class MetricCard extends StatelessWidget {
-  const MetricCard({super.key, required this.title, required this.child});
+export 'metric_components.dart';
 
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            child,
-          ],
-        ),
-      ),
-    );
+String _formatVramUsed(GpuInfo gpu) {
+  final used = gpu.vramUsedBytes;
+  if (used == null) {
+    return '未获取';
   }
+  return formatBytes(used);
 }
 
-double _ratio(double? percent) {
-  if (percent == null || percent.isNaN) {
-    return 0;
+String _formatVramPercent(GpuInfo gpu) {
+  final used = gpu.vramUsedBytes;
+  final total = gpu.vramTotalBytes;
+  if (used == null || total == null || total <= 0) {
+    return '未获取';
   }
-  return (percent / 100).clamp(0.0, 1.0).toDouble();
+  return formatPercent(used / total * 100);
 }
 
-Widget _usageBar({required double? percent, Color? color}) {
-  return ClipRRect(
-    borderRadius: BorderRadius.circular(4),
-    child: LinearProgressIndicator(
-      value: _ratio(percent),
-      minHeight: 8,
-      color: color,
-      backgroundColor: color?.withValues(alpha: 0.18),
+double? _maxPercent(Iterable<double?> values) {
+  double? result;
+  for (final value in values) {
+    if (value == null || value.isNaN) {
+      continue;
+    }
+    if (result == null || value > result) {
+      result = value;
+    }
+  }
+  return result;
+}
+
+Widget _cardDivider(BuildContext context) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: UiSpacing.sectionGap),
+    child: Divider(
+      height: 1,
+      color: Theme.of(context).colorScheme.outlineVariant
+          .withValues(alpha: 0.45),
     ),
   );
 }
 
-String _formatVram(GpuInfo gpu) {
-  final used = gpu.vramUsedBytes;
-  final total = gpu.vramTotalBytes;
-  if (used == null && total == null) {
-    return '未获取';
-  }
-  final usedText = used == null ? '未获取' : formatBytes(used);
-  final totalText = total == null ? '未获取' : formatBytes(total);
-  return '$usedText / $totalText';
-}
-
-/// 仅监听 CPU 指标，其他指标更新不会触发本组件重建。
+/// 仅监听 CPU 动态指标：总使用率、当前频率、温度与每核心使用率。
+/// 型号、物理/逻辑核心数等固定规格已移至“参数”页。
 class CpuMetricCard extends ConsumerWidget {
   const CpuMetricCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cpu = ref.watch(cpuMetricProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     if (cpu == null) {
-      return const MetricCard(title: 'CPU', child: Text('未获取'));
+      return MetricCard(
+        title: 'CPU',
+        icon: Icons.memory_rounded,
+        badge: '未获取',
+        badgeColor: scheme.outline,
+        child: Text(
+          '未获取',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
     }
+
+    final status = metricUsageStatus(scheme, cpu.usagePercent);
     final frequency = cpu.frequencyMhz == null
         ? '未获取'
         : '${cpu.frequencyMhz} MHz';
-    final cores = cpu.logicalCores <= 0
-        ? '未获取'
-        : '${cpu.physicalCores ?? '未获取'} 物理核 / ${cpu.logicalCores} 逻辑核';
-    final theme = Theme.of(context);
     return MetricCard(
       title: 'CPU',
+      icon: Icons.memory_rounded,
+      badge: status.label,
+      badgeColor: status.color,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text('型号：${cpu.model}'),
-          const SizedBox(height: 6),
-          Text('总使用率：${formatPercent(cpu.usagePercent)}'),
-          const SizedBox(height: 6),
-          _usageBar(
-            percent: cpu.usagePercent,
-            color: theme.colorScheme.primary,
+          MetricHeroValue(
+            label: '总使用率',
+            value: formatPercent(cpu.usagePercent),
+            color: status.color,
           ),
-          const SizedBox(height: 6),
-          Text('频率：$frequency'),
-          Text('核心：$cores'),
-          Text('温度：${formatTemperature(cpu.temperatureC)}'),
-          if (cpu.temperatureSource != null)
+          const SizedBox(height: UiSpacing.itemGap),
+          MetricProgressBar(percent: cpu.usagePercent, color: status.color),
+          const SizedBox(height: UiSpacing.sectionGap),
+          MetricParameterRow(
+            parameters: <MetricParameter>[
+              (label: '当前频率', value: frequency),
+              (label: '温度', value: formatTemperature(cpu.temperatureC)),
+            ],
+          ),
+          if (cpu.perCoreUsagePercent.isNotEmpty) ...<Widget>[
+            const SizedBox(height: UiSpacing.sectionGap),
             Text(
-              '温度来源：${cpu.temperatureSource}',
-              style: theme.textTheme.bodySmall,
+              '每核心使用率',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
+            const SizedBox(height: UiSpacing.smallGap),
+            Wrap(
+              spacing: UiSpacing.smallGap,
+              runSpacing: UiSpacing.smallGap,
+              children: <Widget>[
+                for (
+                  var index = 0;
+                  index < cpu.perCoreUsagePercent.length;
+                  index += 1
+                )
+                  _CoreUsageChip(
+                    index: index,
+                    percent: cpu.perCoreUsagePercent[index],
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// 仅监听内存指标。
+class _CoreUsageChip extends StatelessWidget {
+  const _CoreUsageChip({required this.index, required this.percent});
+
+  final int index;
+  final double percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = metricUsageColor(scheme, percent);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            '${index + 1}',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: UiSpacing.smallGap),
+          Text(
+            formatPercent(percent),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: accent,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 仅监听内存动态指标：使用率、已用/可用、Swap 占用；总容量在“参数”页。
 class MemoryMetricCard extends ConsumerWidget {
   const MemoryMetricCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final memory = ref.watch(memoryMetricProvider);
-    if (memory == null) {
-      return const MetricCard(title: '内存', child: Text('未获取'));
-    }
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (memory == null) {
+      return MetricCard(
+        title: '内存',
+        icon: Icons.sd_storage_rounded,
+        badge: '未获取',
+        badgeColor: scheme.outline,
+        child: Text(
+          '未获取',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    final status = metricUsageStatus(scheme, memory.usagePercent);
     return MetricCard(
       title: '内存',
+      icon: Icons.sd_storage_rounded,
+      badge: status.label,
+      badgeColor: status.color,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text('使用率：${formatPercent(memory.usagePercent)}'),
-          const SizedBox(height: 6),
-          _usageBar(
-            percent: memory.usagePercent,
-            color: theme.colorScheme.tertiary,
+          MetricHeroValue(
+            label: '使用率',
+            value: formatPercent(memory.usagePercent),
+            color: status.color,
           ),
-          const SizedBox(height: 6),
-          Text(
-            '已用 / 总量：${formatBytes(memory.usedBytes)} / ${formatBytes(memory.totalBytes)}',
+          const SizedBox(height: UiSpacing.itemGap),
+          MetricProgressBar(percent: memory.usagePercent, color: status.color),
+          const SizedBox(height: UiSpacing.sectionGap),
+          MetricParameterRow(
+            parameters: <MetricParameter>[
+              (label: '已用', value: formatBytes(memory.usedBytes)),
+              (label: '可用', value: formatBytes(memory.availableBytes)),
+            ],
           ),
-          Text(
-            'Swap：${formatBytes(memory.swapUsedBytes)} / ${formatBytes(memory.swapTotalBytes)}',
+          const SizedBox(height: UiSpacing.itemGap),
+          MetricParameterRow(
+            parameters: <MetricParameter>[
+              (label: 'Swap 已用', value: formatBytes(memory.swapUsedBytes)),
+              (
+                label: 'Swap 占用率',
+                value: formatPercent(memory.swapUsagePercent),
+              ),
+            ],
           ),
-          Text('Swap 使用率：${formatPercent(memory.swapUsagePercent)}'),
         ],
       ),
     );
   }
 }
 
-/// 仅监听磁盘列表。
+/// 仅监听磁盘动态指标：各分区当前使用率、已用/剩余空间；总容量在“参数”页。
 class DiskMetricCard extends ConsumerWidget {
   const DiskMetricCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final disks = ref.watch(disksProvider);
-    if (disks.isEmpty) {
-      return const MetricCard(title: '磁盘', child: Text('未获取'));
-    }
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (disks.isEmpty) {
+      return MetricCard(
+        title: '磁盘',
+        icon: Icons.storage_rounded,
+        badge: '未获取',
+        badgeColor: scheme.outline,
+        child: Text(
+          '未获取',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    final status = metricUsageStatus(
+      scheme,
+      _maxPercent(disks.map((disk) => disk.usagePercent)),
+    );
     return MetricCard(
       title: '磁盘',
+      icon: Icons.storage_rounded,
+      badge: status.label,
+      badgeColor: status.color,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: disks
-            .map((disk) {
-              final label = disk.mountPoint.isNotEmpty
-                  ? disk.mountPoint
-                  : (disk.name.isEmpty ? '磁盘' : disk.name);
-              final fileSystem = disk.fileSystem == null
-                  ? ''
-                  : '（${disk.fileSystem}）';
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text('$label$fileSystem'),
-                    const SizedBox(height: 4),
-                    Text(
-                      '容量：${formatBytes(disk.totalBytes)}  ·  '
-                      '已用：${formatBytes(disk.usedBytes)}',
-                    ),
-                    Text(
-                      '剩余：${formatBytes(disk.availableBytes)}  ·  '
-                      '使用率：${formatPercent(disk.usagePercent)}',
-                    ),
-                    const SizedBox(height: 4),
-                    _usageBar(
-                      percent: disk.usagePercent,
-                      color: theme.colorScheme.secondary,
-                    ),
-                  ],
-                ),
-              );
-            })
-            .toList(growable: false),
+        children: <Widget>[
+          for (var index = 0; index < disks.length; index += 1) ...<Widget>[
+            if (index > 0) _cardDivider(context),
+            _DiskSection(disk: disks[index]),
+          ],
+        ],
       ),
     );
   }
 }
 
-/// GPU 指标：显存/温度缺失时显示“未获取”，不显示 0。
+class _DiskSection extends StatelessWidget {
+  const _DiskSection({required this.disk});
+
+  final DiskInfo disk;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final label = disk.mountPoint.isNotEmpty
+        ? disk.mountPoint
+        : (disk.name.isEmpty ? '磁盘' : disk.name);
+    final accent = metricUsageColor(scheme, disk.usagePercent);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            MetricStatusBadge(
+              label: formatPercent(disk.usagePercent),
+              color: accent,
+            ),
+          ],
+        ),
+        const SizedBox(height: UiSpacing.itemGap),
+        MetricProgressBar(percent: disk.usagePercent, color: accent),
+        const SizedBox(height: UiSpacing.sectionGap),
+        MetricParameterRow(
+          parameters: <MetricParameter>[
+            (label: '已用', value: formatBytes(disk.usedBytes)),
+            (label: '剩余', value: formatBytes(disk.availableBytes)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// GPU 动态指标：使用率、显存已用/占用率、温度；型号/厂商/显存总量在“参数”页。
 class GpuMetricCard extends ConsumerWidget {
   const GpuMetricCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final gpus = ref.watch(gpusProvider);
-    if (gpus.isEmpty) {
-      return const MetricCard(title: 'GPU', child: Text('未获取'));
-    }
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (gpus.isEmpty) {
+      return MetricCard(
+        title: 'GPU',
+        icon: Icons.developer_board_rounded,
+        badge: '未获取',
+        badgeColor: scheme.outline,
+        child: Text(
+          '未获取',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    final status = metricUsageStatus(
+      scheme,
+      _maxPercent(gpus.map((gpu) => gpu.usagePercent)),
+    );
     return MetricCard(
       title: 'GPU',
+      icon: Icons.developer_board_rounded,
+      badge: status.label,
+      badgeColor: status.color,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: gpus
-            .map((gpu) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text('型号：${gpu.name}'),
-                    if (gpu.vendor != null)
-                      Text(
-                        '厂商：${gpu.vendor}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    Text('使用率：${formatPercent(gpu.usagePercent)}'),
-                    Text('显存：${_formatVram(gpu)}'),
-                    Text('温度：${formatTemperature(gpu.temperatureC)}'),
-                    if (gpu.temperatureSource != null)
-                      Text(
-                        '温度来源：${gpu.temperatureSource}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                  ],
-                ),
-              );
-            })
-            .toList(growable: false),
+        children: <Widget>[
+          for (var index = 0; index < gpus.length; index += 1) ...<Widget>[
+            if (index > 0) _cardDivider(context),
+            _GpuSection(
+              index: index,
+              gpu: gpus[index],
+              showLabel: gpus.length > 1,
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-/// 系统信息：系统版本与运行时长。
-class SystemInfoCard extends ConsumerWidget {
-  const SystemInfoCard({super.key});
+class _GpuSection extends StatelessWidget {
+  const _GpuSection({
+    required this.index,
+    required this.gpu,
+    required this.showLabel,
+  });
+
+  final int index;
+  final GpuInfo gpu;
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = metricUsageColor(scheme, gpu.usagePercent);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (showLabel) ...<Widget>[
+          Text(
+            'GPU ${index + 1}',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: UiSpacing.itemGap),
+        ],
+        MetricHeroValue(
+          label: '使用率',
+          value: formatPercent(gpu.usagePercent),
+          color: accent,
+        ),
+        if (gpu.usagePercent != null) ...<Widget>[
+          const SizedBox(height: UiSpacing.itemGap),
+          MetricProgressBar(percent: gpu.usagePercent, color: accent),
+        ],
+        const SizedBox(height: UiSpacing.sectionGap),
+        MetricParameterRow(
+          parameters: <MetricParameter>[
+            (label: '显存已用', value: _formatVramUsed(gpu)),
+            (label: '显存占用率', value: _formatVramPercent(gpu)),
+            (label: '温度', value: formatTemperature(gpu.temperatureC)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 系统运行时长属于动态信息；固定系统规格在“参数”页。
+class SystemRuntimeCard extends ConsumerWidget {
+  const SystemRuntimeCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final system = ref.watch(systemInfoProvider);
-    if (system == null) {
-      return const MetricCard(title: '系统信息', child: Text('未获取'));
+    final uptimeSecs = ref.watch(
+      latestSnapshotProvider.select((snapshot) => snapshot?.system.uptimeSecs),
+    );
+    final scheme = Theme.of(context).colorScheme;
+    if (uptimeSecs == null) {
+      return MetricCard(
+        title: '系统运行时长',
+        icon: Icons.schedule_rounded,
+        badge: '未获取',
+        badgeColor: scheme.outline,
+        child: Text(
+          '未获取',
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      );
     }
-    final version = <String>[
-      system.osName,
-      if (system.osVersion != null && system.osVersion!.isNotEmpty)
-        system.osVersion!,
-    ].join(' ');
-    final theme = Theme.of(context);
     return MetricCard(
-      title: '系统信息',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text('系统版本：$version'),
-          if (system.kernelVersion != null)
-            Text(
-              '内核版本：${system.kernelVersion}',
-              style: theme.textTheme.bodySmall,
-            ),
-          Text('架构：${system.arch}'),
-          Text('运行时长：${formatUptime(system.uptimeSecs)}'),
+      title: '系统运行时长',
+      icon: Icons.schedule_rounded,
+      badge: '实时',
+      child: MetricParameterRow(
+        parameters: <MetricParameter>[
+          (label: '运行时长', value: formatUptime(uptimeSecs)),
         ],
       ),
     );
@@ -286,31 +475,63 @@ class WarningsCard extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: UiSpacing.cardMargin,
+      elevation: 0,
+      color: scheme.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
       clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        title: Text(
-          '提示（${warnings.length}）',
-          style: theme.textTheme.titleMedium,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+      ),
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          leading: Container(
+            width: UiSpacing.iconBox,
+            height: UiSpacing.iconBox,
+            decoration: BoxDecoration(
+              color: scheme.tertiary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.warning_amber_rounded,
+              size: 18,
+              color: scheme.tertiary,
+            ),
+          ),
+          title: Text(
+            '提示（${warnings.length}）',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            '点击展开查看详情',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          children: warnings
+              .map(
+                (warning) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('• $warning', style: theme.textTheme.bodySmall),
+                ),
+              )
+              .toList(growable: false),
         ),
-        subtitle: const Text('点击展开查看详情'),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        children: warnings
-            .map(
-              (warning) => Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text('• $warning', style: theme.textTheme.bodySmall),
-              ),
-            )
-            .toList(growable: false),
       ),
     );
   }
 }
 
-/// 可选电池指标（缺失显示未获取）。
+/// 可选电池动态指标（缺失显示未获取）。
 class BatteryMetricCard extends ConsumerWidget {
   const BatteryMetricCard({super.key});
 
@@ -320,11 +541,15 @@ class BatteryMetricCard extends ConsumerWidget {
     if (battery == null) {
       return const SizedBox.shrink();
     }
+    final charging = battery.charging == true;
     return MetricCard(
       title: '电池',
+      icon: Icons.battery_charging_full_rounded,
+      badge: charging ? '充电中' : '电量',
       child: Text(
         '电量：${formatPercent(battery.percentage)}'
-        '${battery.charging == true ? '（充电中）' : ''}',
+        '${charging ? '（充电中）' : ''}',
+        style: Theme.of(context).textTheme.bodyMedium,
       ),
     );
   }

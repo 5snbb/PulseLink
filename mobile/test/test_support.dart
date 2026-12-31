@@ -4,6 +4,105 @@ import 'package:pulselink_mobile/connection/cancel_token.dart';
 import 'package:pulselink_mobile/connection/connection_config.dart';
 import 'package:pulselink_mobile/connection/snapshot_client.dart';
 import 'package:pulselink_mobile/connection/snapshot_models.dart';
+import 'package:pulselink_mobile/repository/snapshot_cache.dart';
+
+const int _gib = 1024 * 1024 * 1024;
+
+/// 与 `agent/src/hardware/types.rs` 的 serde JSON 字段逐项一致的真实后端结构夹具。
+/// 仅用于 widget 测试，生产代码不会读取本文件。
+Map<String, dynamic> backendSnapshotJson({
+  int collectedAtUnixMs = 1700000000000,
+  double cpuUsage = 42.5,
+  double? cpuTemperature = 55.0,
+  int? frequencyMhz = 4850,
+  List<double> perCoreUsagePercent = const <double>[10, 20, 80, 40],
+  double memoryUsage = 62.5,
+  int memoryTotalBytes = 32 * _gib,
+  int memoryUsedBytes = 20 * _gib,
+  double? gpuUsage = 63.2,
+  double? gpuTemperature = 68.0,
+  int? vramTotalBytes = 12 * _gib,
+  int? vramUsedBytes = 8 * _gib,
+  bool includeGpu = true,
+}) {
+  final availableBytes = memoryTotalBytes - memoryUsedBytes;
+  return <String, dynamic>{
+    'collected_at_unix_ms': collectedAtUnixMs,
+    'system': <String, dynamic>{
+      'os_name': 'Windows',
+      'os_version': '11',
+      'kernel_version': '22631',
+      'arch': 'x86_64',
+      'uptime_secs': 123456,
+    },
+    'cpu': <String, dynamic>{
+      'model': 'Real Backend CPU',
+      'physical_cores': 8,
+      'logical_cores': 16,
+      'frequency_mhz': frequencyMhz,
+      'usage_percent': cpuUsage,
+      'per_core_usage_percent': perCoreUsagePercent,
+      'temperature_c': cpuTemperature,
+      'temperature_source': cpuTemperature == null ? null : 'nvml',
+    },
+    'memory': <String, dynamic>{
+      'total_bytes': memoryTotalBytes,
+      'used_bytes': memoryUsedBytes,
+      'available_bytes': availableBytes,
+      'swap_total_bytes': 4 * _gib,
+      'swap_used_bytes': 1 * _gib,
+      'usage_percent': memoryUsage,
+      'swap_usage_percent': 25.0,
+    },
+    'disks': <Map<String, dynamic>>[
+      <String, dynamic>{
+        'name': 'System',
+        'mount_point': 'C:\\',
+        'file_system': 'NTFS',
+        'total_bytes': 512 * _gib,
+        'available_bytes': 212 * _gib,
+        'used_bytes': 300 * _gib,
+        'usage_percent': 58.59,
+      },
+    ],
+    'gpus': includeGpu
+        ? <Map<String, dynamic>>[
+            <String, dynamic>{
+              'name': 'Real Backend GPU',
+              'vendor': 'NVIDIA',
+              'usage_percent': gpuUsage,
+              'vram_total_bytes': vramTotalBytes,
+              'vram_used_bytes': vramUsedBytes,
+              'temperature_c': gpuTemperature,
+              'temperature_source': gpuTemperature == null ? null : 'nvml',
+            },
+          ]
+        : <Map<String, dynamic>>[],
+    'battery': null,
+    'warnings': <String>['温度采集后端默认关闭'],
+  };
+}
+
+/// 使用可控接收时间的 60 秒缓存仓储，便于测试多轮曲线与时间轴。
+class ControlledSnapshotRepository extends SnapshotRepository {
+  ControlledSnapshotRepository({super.window});
+
+  final DateTime _start = DateTime.utc(2026, 1, 1, 12);
+  int _sampleIndex = 0;
+
+  int get sampleCount => _sampleIndex;
+
+  @override
+  void addSnapshot(
+    String deviceId,
+    HardwareSnapshot snapshot, {
+    DateTime? now,
+  }) {
+    final receivedAt = now ?? _start.add(Duration(seconds: 5 * _sampleIndex));
+    _sampleIndex += 1;
+    super.addSnapshot(deviceId, snapshot, now: receivedAt);
+  }
+}
 
 HardwareSnapshot sampleSnapshot({
   int collectedAtUnixMs = 1700000000000,

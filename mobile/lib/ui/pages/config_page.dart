@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../connection/connection_status.dart';
 import '../../repository/device_config.dart';
 import '../../state/providers.dart';
+import '../ui_spacing.dart';
 
 /// “配置”页：设备配置表单与连接操作，仅保留紧凑的连接结果反馈。
 ///
@@ -131,10 +132,10 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
     });
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: UiSpacing.pagePadding,
       children: <Widget>[
         _buildDeviceForm(context),
-        const SizedBox(height: 10),
+        const SizedBox(height: UiSpacing.cardGap),
         const _CompactConnectionFeedback(),
       ],
     );
@@ -143,12 +144,12 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
   Widget _buildDeviceForm(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: UiSpacing.cardPaddingAll,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text('设备配置', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 10),
+            const SizedBox(height: UiSpacing.sectionGap),
             Consumer(
               builder: (context, ref, _) {
                 final devices = ref.watch(devicesProvider);
@@ -236,7 +237,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                 );
               },
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: UiSpacing.fieldGap),
             TextField(
               controller: _nameController,
               decoration: const InputDecoration(
@@ -244,7 +245,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                 border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: UiSpacing.fieldGap),
             TextField(
               controller: _hostController,
               keyboardType: TextInputType.url,
@@ -257,7 +258,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                 border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: UiSpacing.fieldGap),
             Row(
               children: <Widget>[
                 Expanded(
@@ -270,7 +271,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: UiSpacing.fieldGap),
                 Expanded(
                   child: InputDecorator(
                     decoration: const InputDecoration(
@@ -303,7 +304,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: UiSpacing.fieldGap),
             TextField(
               controller: _tokenController,
               obscureText: _obscureToken,
@@ -320,7 +321,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: UiSpacing.fieldGap),
             Row(
               children: <Widget>[
                 Expanded(
@@ -362,7 +363,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: UiSpacing.itemGap),
                 Consumer(
                   builder: (context, ref, _) {
                     final enabled = ref.watch(autoRefreshEnabledProvider);
@@ -383,16 +384,16 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: UiSpacing.smallGap),
             Text(
               '提示：debug 包允许局域网明文 HTTP；release 包要求 HTTPS，'
               '且需要电脑端 Agent 显式开启局域网监听并配置令牌。',
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: UiSpacing.sectionGap),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: UiSpacing.buttonGap,
+              runSpacing: UiSpacing.buttonGap,
               children: <Widget>[
                 FilledButton(
                   onPressed: _saving
@@ -482,17 +483,17 @@ class _CompactConnectionFeedback extends ConsumerWidget {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(Icons.circle, size: 12, color: phaseColor),
-                const SizedBox(width: 8),
+                Icon(Icons.circle, size: 10, color: phaseColor),
+                const SizedBox(width: UiSpacing.itemGap),
                 Text('连接状态：$phaseText', style: theme.textTheme.titleSmall),
                 if (state.isFetching) ...<Widget>[
-                  const SizedBox(width: 10),
+                  const SizedBox(width: UiSpacing.itemGap),
                   const SizedBox(
                     width: 14,
                     height: 14,
@@ -500,7 +501,7 @@ class _CompactConnectionFeedback extends ConsumerWidget {
                   ),
                 ],
                 if (state.retryAttempt > 0) ...<Widget>[
-                  const SizedBox(width: 10),
+                  const SizedBox(width: UiSpacing.itemGap),
                   Text(
                     '重试 ${state.retryAttempt} 次',
                     style: theme.textTheme.bodySmall,
@@ -509,17 +510,78 @@ class _CompactConnectionFeedback extends ConsumerWidget {
               ],
             ),
             if (state.errorMessage != null) ...<Widget>[
-              const SizedBox(height: 4),
-              Text(
-                '错误：${state.errorMessage}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+              const SizedBox(height: UiSpacing.smallGap),
+              _ExpandableErrorText(message: state.errorMessage!),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 错误详情默认限制 3 行，超出时提供展开/收起，避免长异常撑破布局。
+class _ExpandableErrorText extends StatefulWidget {
+  const _ExpandableErrorText({required this.message});
+
+  final String message;
+
+  @override
+  State<_ExpandableErrorText> createState() => _ExpandableErrorTextState();
+}
+
+class _ExpandableErrorTextState extends State<_ExpandableErrorText> {
+  bool _expanded = false;
+
+  @override
+  void didUpdateWidget(covariant _ExpandableErrorText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message != widget.message && _expanded) {
+      _expanded = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = '错误：${widget.message}';
+    final style = DefaultTextStyle.of(context).style
+        .merge(TextStyle(color: theme.colorScheme.error));
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          maxLines: 3,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final exceedsMaxLines = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              text,
+              style: style,
+              maxLines: _expanded ? null : 3,
+              overflow: _expanded
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
+            ),
+            if (exceedsMaxLines)
+              TextButton(
+                onPressed: () => setState(() => _expanded = !_expanded),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 28),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(_expanded ? '收起' : '展开全部'),
+              ),
+          ],
+        );
+      },
     );
   }
 }

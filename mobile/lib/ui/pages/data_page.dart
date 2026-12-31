@@ -3,16 +3,29 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../state/providers.dart';
 import '../charts/cpu_trend_chart.dart';
+import '../ui_spacing.dart';
 import '../widgets/device_status_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/metric_cards.dart';
 
-/// “数据”页：状态条 + 按卡片拆分的硬件监测数据。
+/// 兼容入口：默认渲染竖屏数据页视图。
+class DataPage extends StatelessWidget {
+  const DataPage({super.key, required this.onGoToConfig});
+
+  final VoidCallback onGoToConfig;
+
+  @override
+  Widget build(BuildContext context) {
+    return DataPortraitView(onGoToConfig: onGoToConfig);
+  }
+}
+
+/// 竖屏数据页：状态条 + 可滚动的实时动态指标卡片。
 ///
 /// 是否展示卡片仅通过 `latestSnapshotProvider.select` 监听“有无快照”，
 /// 具体指标由各卡片自己的 provider 订阅，单个指标变化不会重建整页。
-class DataPage extends ConsumerWidget {
-  const DataPage({super.key, required this.onGoToConfig});
+class DataPortraitView extends ConsumerWidget {
+  const DataPortraitView({super.key, required this.onGoToConfig});
 
   final VoidCallback onGoToConfig;
 
@@ -23,22 +36,21 @@ class DataPage extends ConsumerWidget {
     );
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: UiSpacing.pagePadding,
       children: <Widget>[
         const DeviceStatusBar(),
         if (!hasSnapshot)
           DataEmptyState(onGoToConfig: onGoToConfig)
         else ...const <Widget>[
           CpuMetricCard(),
-          MetricCard(title: 'CPU 使用率（最近 60 秒）', child: CpuTrendChart()),
+          CpuTrendCard(),
           GpuMetricCard(),
           MemoryMetricCard(),
           DiskMetricCard(),
-          SystemInfoCard(),
+          SystemRuntimeCard(),
           BatteryMetricCard(),
           WarningsCard(),
         ],
-        const SizedBox(height: 10),
       ],
     );
   }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../connection/connection_status.dart';
 import '../../state/providers.dart';
+import '../ui_spacing.dart';
 
 /// 未配置设备、或离线且无快照时的空状态。
 class DataEmptyState extends ConsumerWidget {
@@ -33,21 +34,21 @@ class DataEmptyState extends ConsumerWidget {
     }
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: UiSpacing.cardMargin,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Icon(
                 Icons.monitor_heart_outlined,
-                size: 48,
+                size: 42,
                 color: theme.colorScheme.outline,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Text(title, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 8),
+              const SizedBox(height: UiSpacing.itemGap),
               Text(
                 message,
                 textAlign: TextAlign.center,
@@ -55,7 +56,7 @@ class DataEmptyState extends ConsumerWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: onGoToConfig,
                 icon: const Icon(Icons.settings_outlined),

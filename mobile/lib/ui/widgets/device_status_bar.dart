@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../connection/connection_status.dart';
 import '../../state/providers.dart';
 import '../formatters.dart';
+import '../ui_spacing.dart';
+import 'metric_components.dart';
 
 /// “数据”页顶部状态条：设备名/地址、在线/离线、最近更新时间、自动请求开关。
-/// 使用 select 精确监听，避免表单状态变化引起重建。
+/// 使用 select 精确监听，避免表单状态变化引起重建；不展示连接错误详情。
 class DeviceStatusBar extends ConsumerWidget {
   const DeviceStatusBar({super.key});
 
@@ -25,10 +27,8 @@ class DeviceStatusBar extends ConsumerWidget {
     final isFetching = ref.watch(
       connectionStatusProvider.select((status) => status.isFetching),
     );
-    final errorMessage = ref.watch(
-      connectionStatusProvider.select((status) => status.errorMessage),
-    );
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     final phaseText = switch (phase) {
       ConnectionPhase.disconnected => '离线',
@@ -38,18 +38,25 @@ class DeviceStatusBar extends ConsumerWidget {
       ConnectionPhase.paused => '已暂停',
     };
     final phaseColor = switch (phase) {
-      ConnectionPhase.online => Colors.green,
-      ConnectionPhase.retrying => Colors.orange,
-      ConnectionPhase.connecting => Colors.blue,
-      ConnectionPhase.paused => Colors.grey,
-      ConnectionPhase.disconnected => theme.colorScheme.outline,
+      ConnectionPhase.online => scheme.primary,
+      ConnectionPhase.retrying => scheme.tertiary,
+      ConnectionPhase.connecting => scheme.secondary,
+      ConnectionPhase.paused => scheme.outline,
+      ConnectionPhase.disconnected => scheme.outline,
     };
     final address = active == null
         ? '未配置地址'
         : '${active.protocol}://${active.host}:${active.port}';
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: UiSpacing.cardMargin,
+      elevation: 0,
+      color: scheme.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(UiSpacing.cardRadius),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
         child: Column(
@@ -58,75 +65,97 @@ class DeviceStatusBar extends ConsumerWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                Container(
+                  width: UiSpacing.iconBox,
+                  height: UiSpacing.iconBox,
+                  decoration: BoxDecoration(
+                    color: phaseColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.computer_rounded,
+                    size: 18,
+                    color: phaseColor,
+                  ),
+                ),
+                const SizedBox(width: UiSpacing.smallGap + 2),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Icon(Icons.circle, size: 12, color: phaseColor),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              active?.name ?? '未配置设备',
-                              style: theme.textTheme.titleMedium,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        active?.name ?? '未配置设备',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1),
                       Text(
                         address,
-                        style: theme.textTheme.bodySmall,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: UiSpacing.smallGap),
                 IconButton(
                   tooltip: '立即刷新',
+                  style: IconButton.styleFrom(
+                    backgroundColor: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.65,
+                    ),
+                    foregroundColor: scheme.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
                   onPressed: active == null
                       ? null
                       : () => ref
                             .read(sessionControllerProvider.notifier)
                             .refreshNow(),
                   icon: isFetching
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: scheme.primary,
+                          ),
                         )
-                      : const Icon(Icons.refresh),
+                      : const Icon(Icons.refresh_rounded),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: UiSpacing.sectionGap),
             Wrap(
-              spacing: 12,
-              runSpacing: 4,
+              spacing: UiSpacing.smallGap,
+              runSpacing: UiSpacing.smallGap,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
-                Text(
-                  '状态：$phaseText',
-                  style: TextStyle(
-                    color: phaseColor,
-                    fontWeight: FontWeight.w600,
-                  ),
+                MetricStatusBadge(
+                  label: '状态：$phaseText',
+                  color: phaseColor,
+                  showDot: true,
                 ),
-                Text('最近更新：${formatDateTime(lastUpdatedAt)}'),
-                Text('自动请求：${autoRefreshEnabled ? '已开启' : '已暂停'}'),
+                MetricStatusBadge(
+                  label: '最近更新：${formatDateTime(lastUpdatedAt)}',
+                  color: scheme.onSurfaceVariant,
+                ),
+                MetricStatusBadge(
+                  label: '自动请求：${autoRefreshEnabled ? '已开启' : '已暂停'}',
+                  color: autoRefreshEnabled
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
               ],
             ),
-            if (errorMessage != null) ...<Widget>[
-              const SizedBox(height: 4),
-              Text(
-                '错误：$errorMessage',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            ],
           ],
         ),
       ),

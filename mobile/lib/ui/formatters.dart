@@ -28,6 +28,15 @@ String formatDateTime(DateTime? value) {
       '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
 }
 
+String formatClockTime(DateTime? value) {
+  if (value == null) {
+    return '—';
+  }
+  final local = value.toLocal();
+  String two(int number) => number.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+}
+
 String formatUptime(int seconds) {
   if (seconds < 0) {
     return '未获取';
